@@ -1,4 +1,4 @@
-name: "5. Smoke test"
+name: "6. Smoke test"
 on:
   workflow_call:
     inputs:

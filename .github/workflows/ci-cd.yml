@@ -9,7 +9,7 @@ on:
         options: ["yes", "no"]
         default: "yes"
       run_smoke_tests:
-        description: "Run smoke tests after deploy?"
+        description: "Run smoke tests?"
         type: choice
         options: ["yes", "no"]
         default: "yes"
@@ -36,17 +36,23 @@ jobs:
     uses: ./.github/workflows/04-deploy.yml
     secrets: inherit
 
-  smoke-test:
+  start-machine:
     needs: deploy
-    if: always() && inputs.run_smoke_tests == 'yes' && needs.deploy.result != 'failure' && needs.deploy.result != 'cancelled'
-    uses: ./.github/workflows/05-smoke-test.yml
+    if: always() && needs.deploy.result != 'failure' && needs.deploy.result != 'cancelled'
+    uses: ./.github/workflows/05-start-machine.yml
+    secrets: inherit
+
+  smoke-test:
+    needs: start-machine
+    if: always() && inputs.run_smoke_tests == 'yes' && needs.start-machine.result == 'success'
+    uses: ./.github/workflows/06-smoke-test.yml
     with:
       app_url: https://diggykaze-petstore.fly.dev
 
   notify:
-    needs: [lint, build, security-scan, deploy, smoke-test]
+    needs: [lint, build, security-scan, deploy, start-machine, smoke-test]
     if: always()
-    uses: ./.github/workflows/06-notify.yml
+    uses: ./.github/workflows/07-notify.yml
     with:
       app_url: https://diggykaze-petstore.fly.dev
       deploy_result: ${{ needs.deploy.result }}

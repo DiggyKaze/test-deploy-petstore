@@ -1,0 +1,32 @@
+name: "5. Start machine"
+on:
+  workflow_call:
+    secrets:
+      FLY_API_TOKEN: { required: true }
+
+jobs:
+  start-machine:
+    runs-on: ubuntu-latest
+    env:
+      APP_NAME: diggykaze-petstore
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+    steps:
+      - name: Set up flyctl
+        uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Make sure exactly one machine exists
+        run: flyctl scale count 1 -a "$APP_NAME" --yes
+
+      - name: Start stopped machines
+        run: |
+          IDS=$(flyctl machines list -a "$APP_NAME" --json | jq -r '.[] | select(.state != "started") | .id')
+          if [ -z "$IDS" ]; then
+            echo "All machines are already running"
+          fi
+          for ID in $IDS; do
+            echo "Starting machine $ID"
+            flyctl machine start "$ID" -a "$APP_NAME"
+          done
+
+      - name: Show machines
+        run: flyctl machines list -a "$APP_NAME"
