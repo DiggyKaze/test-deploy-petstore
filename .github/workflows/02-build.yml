@@ -1,0 +1,14 @@
+name: "2. Build"
+on:
+  workflow_call:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Build image
+        run: echo "[dummy] docker build -t diggykaze-petstore ."
+      - name: Show which image is used
+        run: grep "^FROM" Dockerfile

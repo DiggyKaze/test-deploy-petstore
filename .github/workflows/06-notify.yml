@@ -1,0 +1,67 @@
+name: "6. Notify"
+on:
+  workflow_call:
+    inputs:
+      app_url:       { type: string, required: true }
+      deploy_result: { type: string, required: true }
+      smoke_result:  { type: string, default: "skipped" }
+      results:       { type: string, default: "{}" }
+    secrets:
+      SLACK_WEBHOOK_URL: { required: true }
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Write summary
+        env:
+          APP_URL: ${{ inputs.app_url }}
+          RESULTS: ${{ inputs.results }}
+        run: |
+          {
+            echo "## Petstore pipeline"
+            echo ""
+            echo "App: $APP_URL"
+            echo ""
+            echo "| Job | Result |"
+            echo "|---|---|"
+            echo "$RESULTS" | jq -r 'to_entries[] | "| \(.key) | \(.value.result) |"'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Send Slack notification
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          APP_URL: ${{ inputs.app_url }}
+          RESULTS: ${{ inputs.results }}
+          DEPLOY: ${{ inputs.deploy_result }}
+          SMOKE: ${{ inputs.smoke_result }}
+          ACTOR: ${{ github.triggering_actor }}
+          SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ "$DEPLOY" = "success" ] && [ "$SMOKE" != "failure" ]; then
+            ICON=":white_check_mark:"; STATUS="success"
+          else
+            ICON=":x:"; STATUS="failure"
+          fi
+
+          JOBS=$(echo "$RESULTS" | jq -r '
+            to_entries[]
+            | (if .value.result == "success" then ":white_check_mark:"
+               elif .value.result == "skipped" then ":fast_forward:"
+               elif .value.result == "cancelled" then ":no_entry_sign:"
+               else ":x:" end) + " " + .key + ": " + .value.result')
+
+          TEXT="$ICON *petstore-pipeline: $STATUS*
+          *Repo:* $GITHUB_REPOSITORY
+          *App:* $APP_URL
+          *Started by:* $ACTOR
+          *Commit:* ${SHA:0:7}
+
+          *Jobs:*
+          $JOBS
+
+          <$RUN_URL|See the run on GitHub>"
+
+          jq -n --arg text "$TEXT" '{text: $text}' \
+            | curl -sSf -X POST -H 'Content-type: application/json' --data @- "$SLACK_WEBHOOK_URL"

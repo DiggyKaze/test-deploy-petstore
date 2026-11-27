@@ -1,0 +1,49 @@
+name: petstore-pipeline
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_smoke_tests:
+        description: "Run smoke tests after deploy?"
+        type: choice
+        options: ["yes", "no"]
+        default: "yes"
+
+concurrency:
+  group: petstore-deploy
+  cancel-in-progress: false
+
+jobs:
+  lint:
+    uses: ./.github/workflows/01-lint.yml
+
+  build:
+    needs: lint
+    uses: ./.github/workflows/02-build.yml
+
+  security-scan:
+    needs: build
+    uses: ./.github/workflows/03-security-scan.yml
+
+  deploy:
+    needs: security-scan
+    uses: ./.github/workflows/04-deploy.yml
+    secrets: inherit
+
+  smoke-test:
+    needs: deploy
+    if: inputs.run_smoke_tests == 'yes'
+    uses: ./.github/workflows/05-smoke-test.yml
+    with:
+      app_url: https://diggykaze-petstore.fly.dev
+
+  notify:
+    needs: [lint, build, security-scan, deploy, smoke-test]
+    if: always()
+    uses: ./.github/workflows/06-notify.yml
+    with:
+      app_url: https://diggykaze-petstore.fly.dev
+      deploy_result: ${{ needs.deploy.result }}
+      smoke_result: ${{ needs.smoke-test.result }}
+      results: ${{ toJSON(needs) }}
+    secrets: inherit

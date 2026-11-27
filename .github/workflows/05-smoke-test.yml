@@ -1,0 +1,53 @@
+name: "5. Smoke test"
+on:
+  workflow_call:
+    inputs:
+      app_url: { type: string, required: true }
+
+jobs:
+  smoke-test:
+    runs-on: ubuntu-latest
+    env:
+      APP_URL: ${{ inputs.app_url }}
+      API: ${{ inputs.app_url }}/api/v3
+    steps:
+      - name: Wait for the app to respond
+        run: |
+          for i in {1..30}; do
+            CODE=$(curl -s -o /dev/null -w '%{http_code}' "$API/openapi.json" || true)
+            if [ "$CODE" = "200" ]; then
+              echo "App is up (HTTP $CODE)"
+              exit 0
+            fi
+            echo "Waiting for app... ($i/30, got $CODE)"
+            sleep 5
+          done
+          echo "App did not respond with 200"
+          exit 1
+
+      - name: "Smoke 1: API description is served"
+        run: |
+          curl -sf "$API/openapi.json" | jq -e '.openapi' > /dev/null
+          echo "openapi.json OK"
+
+      - name: "Smoke 2: Swagger page loads"
+        run: |
+          CODE=$(curl -s -o /dev/null -w '%{http_code}' "$APP_URL/")
+          echo "Start page returned HTTP $CODE"
+          [ "$CODE" = "200" ]
+
+      - name: "Smoke 3: find available pets"
+        run: |
+          COUNT=$(curl -sf "$API/pet/findByStatus?status=available" | jq 'length')
+          echo "Found $COUNT available pets"
+          [ "$COUNT" -gt 0 ]
+
+      - name: "Smoke 4: add a pet and read it back"
+        run: |
+          ID=$((RANDOM + 100000))
+          curl -sf -X POST "$API/pet" \
+            -H 'Content-Type: application/json' \
+            -d "{\"id\": $ID, \"name\": \"smoke-test-dog\", \"photoUrls\": [], \"status\": \"available\"}" > /dev/null
+          NAME=$(curl -sf "$API/pet/$ID" | jq -r '.name')
+          echo "Created pet $ID, read back name: $NAME"
+          [ "$NAME" = "smoke-test-dog" ]

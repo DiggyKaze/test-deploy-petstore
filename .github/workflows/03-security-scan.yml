@@ -1,0 +1,10 @@
+name: "3. Security scan"
+on:
+  workflow_call:
+
+jobs:
+  security-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Scan image
+        run: echo "[dummy] trivy image diggykaze-petstore -> 0 critical vulnerabilities"

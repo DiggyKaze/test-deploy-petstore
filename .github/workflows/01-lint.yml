@@ -1,0 +1,14 @@
+name: "1. Lint"
+on:
+  workflow_call:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Lint Dockerfile
+        run: echo "[dummy] hadolint Dockerfile -> 0 warnings"
+      - name: Check fly.toml
+        run: echo "[dummy] fly.toml syntax OK"
