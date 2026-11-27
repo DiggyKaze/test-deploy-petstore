@@ -3,6 +3,11 @@ name: petstore-pipeline
 on:
   workflow_dispatch:
     inputs:
+      deploy:
+        description: "Deploy to Fly first?"
+        type: choice
+        options: ["yes", "no"]
+        default: "yes"
       run_smoke_tests:
         description: "Run smoke tests after deploy?"
         type: choice
@@ -27,12 +32,13 @@ jobs:
 
   deploy:
     needs: security-scan
+    if: inputs.deploy == 'yes'
     uses: ./.github/workflows/04-deploy.yml
     secrets: inherit
 
   smoke-test:
     needs: deploy
-    if: inputs.run_smoke_tests == 'yes'
+    if: always() && inputs.run_smoke_tests == 'yes' && needs.deploy.result != 'failure' && needs.deploy.result != 'cancelled'
     uses: ./.github/workflows/05-smoke-test.yml
     with:
       app_url: https://diggykaze-petstore.fly.dev

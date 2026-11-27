@@ -39,7 +39,7 @@ jobs:
           SHA: ${{ github.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          if [ "$DEPLOY" = "success" ] && [ "$SMOKE" != "failure" ]; then
+          if [ "$DEPLOY" != "failure" ] && [ "$DEPLOY" != "cancelled" ] && [ "$SMOKE" != "failure" ]; then
             ICON=":white_check_mark:"; STATUS="success"
           else
             ICON=":x:"; STATUS="failure"
