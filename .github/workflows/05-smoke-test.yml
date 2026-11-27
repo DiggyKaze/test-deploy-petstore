@@ -12,6 +12,7 @@ jobs:
       API: ${{ inputs.app_url }}/api/v3
     steps:
       - name: Wait for the app to respond
+        id: wait
         run: |
           for i in {1..30}; do
             CODE=$(curl -s -o /dev/null -w '%{http_code}' "$API/openapi.json" || true)
@@ -26,23 +27,31 @@ jobs:
           exit 1
 
       - name: "Smoke 1: API description is served"
+        id: smoke1
+        if: always() && steps.wait.outcome == 'success'
         run: |
           curl -sf "$API/openapi.json" | jq -e '.openapi' > /dev/null
           echo "openapi.json OK"
 
       - name: "Smoke 2: Swagger page loads"
+        id: smoke2
+        if: always() && steps.wait.outcome == 'success'
         run: |
           CODE=$(curl -s -o /dev/null -w '%{http_code}' "$APP_URL/")
           echo "Start page returned HTTP $CODE"
           [ "$CODE" = "200" ]
 
       - name: "Smoke 3: find available pets"
+        id: smoke3
+        if: always() && steps.wait.outcome == 'success'
         run: |
           COUNT=$(curl -sf "$API/pet/findByStatus?status=available" | jq 'length')
           echo "Found $COUNT available pets"
           [ "$COUNT" -gt 0 ]
 
       - name: "Smoke 4: add a pet and read it back"
+        id: smoke4
+        if: always() && steps.wait.outcome == 'success'
         run: |
           ID=$((RANDOM + 100000))
           curl -sf -X POST "$API/pet" \
@@ -51,3 +60,34 @@ jobs:
           NAME=$(curl -sf "$API/pet/$ID" | jq -r '.name')
           echo "Created pet $ID, read back name: $NAME"
           [ "$NAME" = "smoke-test-dog" ]
+
+      - name: Write smoke test table
+        if: always()
+        env:
+          WAIT: ${{ steps.wait.outcome }}
+          S1: ${{ steps.smoke1.outcome }}
+          S2: ${{ steps.smoke2.outcome }}
+          S3: ${{ steps.smoke3.outcome }}
+          S4: ${{ steps.smoke4.outcome }}
+        run: |
+          icon() {
+            case "$1" in
+              success) echo "✅ passed" ;;
+              failure) echo "❌ failed" ;;
+              skipped) echo "⏩ skipped" ;;
+              *)       echo "➖ not run" ;;
+            esac
+          }
+          {
+            echo "## Smoke test results"
+            echo ""
+            echo "App: $APP_URL"
+            echo ""
+            echo "| # | Check | What it tests | Result |"
+            echo "|---|---|---|---|"
+            echo "| 0 | Wait for app | the app answers 200 on openapi.json within 2.5 min | $(icon "$WAIT") |"
+            echo "| 1 | API description | /api/v3/openapi.json is valid OpenAPI JSON | $(icon "$S1") |"
+            echo "| 2 | Swagger page | the start page loads (HTTP 200) | $(icon "$S2") |"
+            echo "| 3 | Find pets | findByStatus returns at least one pet | $(icon "$S3") |"
+            echo "| 4 | Create and read pet | POST /pet then GET /pet/{id} returns the same name | $(icon "$S4") |"
+          } >> "$GITHUB_STEP_SUMMARY"
